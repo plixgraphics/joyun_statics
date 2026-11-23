@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn one product video into five on-brand static ad creatives.">
+  <title>Ad Multiplier Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/brand-system.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#">AD<span>×</span>STUDIO</a>
+    <div class="top-actions">
+      <span id="apiStatus" class="api-status"><i></i> Checking OpenAI</span>
+      <button class="ghost-button" id="newProject" type="button">New project</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="eyebrow"><span>VIDEO IN</span><b></b><span>5 STATICS OUT</span></div>
+      <h1>Multiply one video into<br><em>campaign-ready statics.</em></h1>
+      <p>We extract the model, products and usable props, remove video captions, then rebuild them into five genuinely new ad compositions.</p>
+    </section>
+
+    <section class="workspace-shell">
+      <nav class="steps" aria-label="Project steps">
+        <button class="step active" data-step="1"><span>1</span><small>Source</small></button>
+        <i></i>
+        <button class="step" data-step="2"><span>2</span><small>Analyze</small></button>
+        <i></i>
+        <button class="step" data-step="3"><span>3</span><small>Output</small></button>
+      </nav>
+
+      <section class="panel active" id="step1">
+        <div class="panel-heading">
+          <div><p class="kicker">SOURCE VIDEO</p><h2>Drop your product video</h2></div>
+          <span class="privacy-pill">Processed locally first</span>
+        </div>
+        <div class="connection-callout hidden" id="connectionCallout">
+          <div><span>OPENAI REQUIRED</span><strong>Connect a key to enable real recomposition</strong><p>Restart the local server with <code>OPENAI_API_KEY</code>. Screenshot fallback is disabled.</p></div>
+          <button class="secondary-button" id="copySetup" type="button">Copy setup command</button>
+        </div>
+        <label class="dropzone" id="dropzone">
+          <input id="videoInput" type="file" accept="video/*" hidden>
+          <div class="upload-icon"><span>+</span></div>
+          <h3>Drop video here</h3>
+          <p>or click to browse · MP4, MOV, WebM</p>
+          <span class="browse-pill">Choose video</span>
+        </label>
+        <div class="video-card hidden" id="videoCard">
+          <video id="video" controls playsinline></video>
+          <div class="video-meta">
+            <div><strong id="videoName">Video.mp4</strong><span id="videoDetails">Ready to sample</span></div>
+            <button id="replaceVideo" class="icon-button" type="button" aria-label="Replace video">×</button>
+          </div>
+        </div>
+        <div class="reference-row">
+          <div><p class="kicker">STYLE LOCK</p><h3>Reference direction</h3><p>These guide gradient, type, spacing and finish—not product identity.</p></div>
+          <div class="reference-thumbs">
+            <img src="/assets/style-reference-1.jpeg" alt="Skincare editorial ad — model + product recomposed">
+            <img src="/assets/style-reference-2.jpeg" alt="Beauty product lineup with bold offer hierarchy">
+            <img src="/assets/style-reference-3.jpeg" alt="Playful beauty creative with product callouts">
+          </div>
+        </div>
+        <div class="pipeline-row" aria-label="Recomposition pipeline">
+          <div><b>01</b><strong>Extract elements</strong><span>Model · products · props</span></div>
+          <i></i>
+          <div><b>02</b><strong>Clean source</strong><span>Remove captions and video UI</span></div>
+          <i></i>
+          <div><b>03</b><strong>Recompose</strong><span>New scene · hierarchy · shadows</span></div>
+        </div>
+        <div class="action-row"><span id="sourceHint">Add a video to continue</span><button class="primary-button" id="analyzeButton" disabled>Analyze video</button></div>
+      </section>
+
+      <section class="panel" id="step2">
+        <div class="panel-heading"><div><p class="kicker">CREATIVE DNA</p><h2>What the system found</h2></div><button class="ghost-button" id="backToSource">Change source</button></div>
+        <div class="analysis-loader" id="analysisLoader">
+          <div class="scan-orb"><span></span></div>
+          <h3>Reading your creative DNA</h3>
+          <p id="analysisProgress">Sampling key frames…</p>
+          <div class="progress-track"><i id="progressBar"></i></div>
+        </div>
+        <div class="analysis-results hidden" id="analysisResults">
+          <div class="frame-strip" id="frameStrip"></div>
+          <div class="dna-grid" id="dnaGrid"></div>
+          <div class="action-row"><span>Five distinct creative angles are ready.</span><button class="primary-button" id="generateButton">Generate 5 statics</button></div>
+        </div>
+      </section>
+
+      <section class="panel" id="step3">
+        <div class="panel-heading"><div><p class="kicker">CAMPAIGN SET</p><h2>Five angles. One visual system.</h2></div><button class="ghost-button" id="backToAnalysis">View analysis</button></div>
+        <div class="generation-status" id="generationStatus"><span>0 / 5</span><div><i></i></div><p>Preparing creative set…</p></div>
+        <section class="creative-copilot" id="creativeCopilot" aria-label="Creative copilot">
+          <div class="copilot-heading">
+            <div class="copilot-mark" aria-hidden="true">✦</div>
+            <div><strong>Creative copilot</strong><span>Tag a creative, describe the change, and add visual references.</span></div>
+            <button class="copilot-collapse" id="copilotCollapse" type="button" aria-expanded="true" aria-label="Collapse creative copilot">−</button>
+          </div>
+          <div class="copilot-content">
+            <div class="copilot-thread" id="copilotThread" aria-live="polite">
+              <div class="copilot-message assistant"><span>✦</span><p>Select <b>Edit with AI</b> on any image. I can answer questions or apply a targeted visual change.</p></div>
+            </div>
+            <div class="copilot-attachments hidden" id="copilotAttachments"></div>
+            <div class="copilot-composer">
+              <div class="copilot-target empty" id="copilotTarget"><span>@</span><b>Tag an image</b><button type="button" aria-label="Clear tagged image">×</button></div>
+              <textarea id="copilotPrompt" rows="2" placeholder="Try: Make the background warmer and keep the product colors unchanged" aria-label="Message creative copilot"></textarea>
+              <div class="copilot-tools">
+                <label class="attach-button"><input id="copilotFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><span>＋</span> Add references</label>
+                <small>PNG, JPG or WebP · up to 3</small>
+                <button class="copilot-send" id="copilotSend" type="button" disabled><span>Send</span><b>↑</b></button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <div class="creative-grid" id="creativeGrid"></div>
+        <div class="export-bar hidden" id="exportBar"><div><strong>Your set is ready</strong><span>Edit copy inline or export each square as PNG.</span></div><button class="secondary-button" id="regenerateAll">Regenerate all</button></div>
+      </section>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
