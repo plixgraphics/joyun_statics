@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Turn one product video into five on-brand static ad creatives.">
+  <meta name="description" content="Turn one product video into five on-brand animated GIF ad creatives.">
   <title>Ad Multiplier Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <script src="/brand-system.js"></script>
 </head>
@@ -15,15 +15,15 @@
   <header class="topbar">
     <a class="brand" href="#">AD<span>×</span>STUDIO</a>
     <div class="top-actions">
-      <span id="apiStatus" class="api-status"><i></i> Checking OpenAI</span>
+      <span id="apiStatus" class="api-status"><i></i> Checking Gemini</span>
       <button class="ghost-button" id="newProject" type="button">New project</button>
     </div>
   </header>
 
   <main>
     <section class="hero">
-      <div class="eyebrow"><span>VIDEO IN</span><b></b><span>5 STATICS OUT</span></div>
-      <h1>Multiply one video into<br><em>campaign-ready statics.</em></h1>
+      <div class="eyebrow"><span>VIDEO IN</span><b></b><span>5 GIFS OUT</span></div>
+      <h1>Multiply one video into<br><em>campaign-ready motion.</em></h1>
       <p>We extract the model, products and usable props, remove video captions, then rebuild them into five genuinely new ad compositions.</p>
     </section>
 
@@ -42,7 +42,7 @@
           <span class="privacy-pill">Processed locally first</span>
         </div>
         <div class="connection-callout hidden" id="connectionCallout">
-          <div><span>OPENAI REQUIRED</span><strong>Connect a key to enable real recomposition</strong><p>Restart the local server with <code>OPENAI_API_KEY</code>. Screenshot fallback is disabled.</p></div>
+          <div><span>GEMINI REQUIRED</span><strong>Connect a key to enable real recomposition</strong><p>Restart the local server with <code>GEMINI_API_KEY</code>. Screenshot fallback is disabled.</p></div>
           <button class="secondary-button" id="copySetup" type="button">Copy setup command</button>
         </div>
         <label class="dropzone" id="dropzone">
@@ -88,7 +88,7 @@
         <div class="analysis-results hidden" id="analysisResults">
           <div class="frame-strip" id="frameStrip"></div>
           <div class="dna-grid" id="dnaGrid"></div>
-          <div class="action-row"><span>Five distinct creative angles are ready.</span><button class="primary-button" id="generateButton">Generate 5 statics</button></div>
+          <div class="action-row"><span>Five animated creative angles are ready.</span><button class="primary-button" id="generateButton">Generate 5 GIFs</button></div>
         </div>
       </section>
 
@@ -118,12 +118,12 @@
           </div>
         </section>
         <div class="creative-grid" id="creativeGrid"></div>
-        <div class="export-bar hidden" id="exportBar"><div><strong>Your set is ready</strong><span>Edit copy inline or export each square as PNG.</span></div><button class="secondary-button" id="regenerateAll">Regenerate all</button></div>
+        <div class="export-bar hidden" id="exportBar"><div><strong>Your creative set is ready</strong><span>Choose Image or GIF and export each creative in 1:1, 9:16, or 16:9.</span></div><button class="secondary-button" id="regenerateAll">Regenerate all</button></div>
       </section>
     </section>
   </main>
 
   <div class="toast" id="toast" role="status"></div>
-  <script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

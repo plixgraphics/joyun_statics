@@ -1,3 +1,5 @@
+import { GIFEncoder, quantize, applyPalette } from './vendor/gifenc.esm.js';
+
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const JOYUN_BRAND_SYSTEM = window.JOYUN_BRAND_SYSTEM;
@@ -82,8 +84,8 @@ async function initialize() {
     state.configured = Boolean(status.configured);
     state.styleRefs = [ref1, ref2, ref3].filter(Boolean);
     el.apiStatus.classList.add(state.configured ? 'ready' : 'demo');
-    el.apiStatus.innerHTML = `<i></i>${state.configured ? 'OpenAI connected' : 'OpenAI required'}`;
-    el.apiStatus.title = state.configured ? `${status.analysisModel} · ${status.imageModel}${status.chatConfigured ? ` · Copilot: ${status.chatModel}` : ' · Groq copilot unavailable'}` : 'Set OPENAI_API_KEY and restart to enable recomposition';
+    el.apiStatus.innerHTML = `<i></i>${state.configured ? 'Gemini connected' : 'Gemini required'}`;
+    el.apiStatus.title = state.configured ? `${status.analysisModel} · ${status.imageModel} · Copilot: ${status.chatModel}` : 'Set GEMINI_API_KEY and restart to enable recomposition';
     el.connectionCallout.classList.toggle('hidden', state.configured);
     if (state.videoFile) el.analyzeButton.disabled = !state.configured;
     const autoRun = new URLSearchParams(location.search).get('autorun') === '1';
@@ -94,7 +96,7 @@ async function initialize() {
     }
   } catch {
     el.apiStatus.classList.add('demo');
-    el.apiStatus.innerHTML = '<i></i>OpenAI required';
+    el.apiStatus.innerHTML = '<i></i>Gemini required';
     el.connectionCallout.classList.remove('hidden');
   }
 }
@@ -123,7 +125,7 @@ function setVideo(file) {
   el.dropzone.classList.add('hidden');
   el.videoCard.classList.remove('hidden');
   el.analyzeButton.disabled = !state.configured;
-  el.sourceHint.textContent = state.configured ? 'Eight key frames will be analyzed' : 'Connect OpenAI to continue';
+  el.sourceHint.textContent = state.configured ? 'Fourteen storyboard frames will be analyzed' : 'Connect Gemini to continue';
 }
 
 function setServerVideo(name) {
@@ -137,7 +139,7 @@ function setServerVideo(name) {
   el.dropzone.classList.add('hidden');
   el.videoCard.classList.remove('hidden');
   el.analyzeButton.disabled = !state.configured;
-  el.sourceHint.textContent = 'Eight key frames will be analyzed';
+  el.sourceHint.textContent = 'Fourteen storyboard frames will be analyzed';
   return new Promise((resolve, reject) => {
     const ready = () => { cleanup(); el.videoDetails.textContent = formatDuration(el.video.duration); resolve(); };
     const fail = () => { cleanup(); reject(new Error('Could not load the mounted source video.')); };
@@ -190,21 +192,28 @@ async function extractFrames() {
 
   const d = Math.max(video.duration || 10, 2);
 
-  // Strategic sampling:
-  // 1. DENSE sampling in first 4 seconds where DTC videos hook and feature the physical product pack shot & dispense
-  // 2. Mid-video frames for model face, texture demonstration, and skin finish
-  // 3. Final frame for brand end-card with official logo, tagline, and website
-  const sampleTimes = [
-    Math.min(0.8, d * 0.05),
-    Math.min(1.5, d * 0.08),
-    Math.min(2.3, d * 0.11),
-    Math.min(3.2, d * 0.14),
-    d * 0.22,
-    d * 0.42,
-    d * 0.62,
-    d * 0.82,
-    Math.max(d - 0.8, d * 0.96)
+  // Chronological storyboard sampling. Dense opening frames preserve packaging,
+  // while uniform coverage catches later actions such as dispensing, scooping,
+  // applying boba cream to the face, blending, and the final skin result.
+  const rawSampleTimes = [
+    Math.min(.55, d * .035),
+    Math.min(1.25, d * .075),
+    Math.min(2.15, d * .12),
+    d * .18,
+    d * .26,
+    d * .34,
+    d * .42,
+    d * .50,
+    d * .58,
+    d * .66,
+    d * .74,
+    d * .82,
+    d * .90,
+    Math.max(d - .45, d * .97)
   ];
+  const sampleTimes = rawSampleTimes
+    .map(time => Math.min(Math.max(time, 0), Math.max(d - .04, 0)))
+    .filter((time, index, values) => index === 0 || Math.abs(time - values[index - 1]) > .08);
 
   const frames = [];
   for (let i = 0; i < sampleTimes.length; i++) {
@@ -231,16 +240,20 @@ const demoAnalysis = {
   productTextColors: { primary: '#4E2769', accent: '#D072F7', outline: '#FFFFFF' },
   fontDirection: 'Bricolage Grotesque headline; Montserrat Medium subhead; Montserrat Regular body copy. Clean, unoutlined brandbook hierarchy.',
   brandSystem: JOYUN_BRAND_SYSTEM,
+  videoSummary: 'Understand the full chronological product story before creating concepts.',
+  observedActions: [],
+  applicationFrameIndices: [],
+  applicationDetails: '',
   sourceOverlaysToRemove: ['all burned-in subtitles', 'social video UI', 'watermarks and progress bars'],
   cleanAssetPlan: { model: 'same featured model', products: 'front-facing clean pack shots', props: 'only reusable non-text props' },
   observedClaims: ['Product-led skincare routine', 'Playful, youthful beauty positioning'],
   visualMotifs: ['glossy flower sticker', 'soft sparkle', 'rounded offer pill'],
   concepts: [
     { id: 'lineup', name: 'Product lineup', headline: 'The full routine, looking iconic', support: 'A clean studio lineup built from source products', price: '', cta: 'SHOP NOW', composition: 'fully recomposed product lineup with mascot or prop and benefit callouts' },
-    { id: 'model', name: 'Model hero', headline: 'A fresh face for your routine', support: 'Same model and product in a new editorial scene', price: '', cta: 'SHOP NOW', composition: 'same model newly staged with isolated product in the foreground' },
-    { id: 'texture', name: 'Texture proof', headline: 'Texture you have to see', support: 'A clean macro demonstration with separate pack shot', price: '', cta: 'SHOP NOW', composition: 'new macro texture scene with isolated product and no source captions' },
+    { id: 'model', name: 'Application moment', headline: 'Boba burst, skin first', support: 'The observed application gesture, reimagined', price: '', cta: 'SHOP NOW', sourceMoment: 'Model applying the product to her face', referenceFrameIndices: [], composition: 'Same model actively applying the observed product to her cheek; protected upper-right copy zone.' },
+    { id: 'texture', name: 'Application close-up', headline: 'Press in the bounce', support: 'Boba cream application in a macro beauty shot', price: '', cta: 'SHOP NOW', sourceMoment: 'Macro application of the observed formula', referenceFrameIndices: [], composition: 'Protected plain-gradient upper-left copy zone; macro cheek application and exact product texture on right.' },
     { id: 'ingredient', name: 'Ingredient world', headline: 'Powered by the good stuff', support: 'A graphic ingredient world with polished callouts', price: '', cta: 'SHOP NOW', composition: 'product pedestal with ingredient-inspired glossy motifs' },
-    { id: 'offer', name: 'Promo poster', headline: 'Meet your next skincare favorite', support: 'An editorial campaign poster with bold offer space', price: '', cta: 'SHOP NOW', composition: 'out-of-home poster scene with same model, pack shots and sale zone' }
+    { id: 'offer', name: 'Promo poster', headline: 'Meet your next skincare favorite', support: 'An editorial campaign poster with bold offer space', price: '', cta: 'SHOP NOW', composition: 'Protected plain-gradient upper-left copy zone; model on right; products lower-right or along bottom.' }
   ]
 };
 
@@ -254,7 +267,7 @@ async function postJson(url, body) {
 async function runAnalysis() {
   if (!state.videoFile) return;
   if (!state.configured) {
-    toast('Connect OpenAI first—screenshot fallback has been disabled.');
+    toast('Connect Gemini first—screenshot fallback has been disabled.');
     el.connectionCallout.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
@@ -263,8 +276,8 @@ async function runAnalysis() {
   el.analysisResults.classList.add('hidden');
   el.progressBar.style.width = '5%';
   try {
-    state.frames = await extractFrames(8);
-    el.analysisProgress.textContent = state.configured ? 'Identifying product, packaging and talent…' : 'Building demo creative directions…';
+    state.frames = await extractFrames();
+    el.analysisProgress.textContent = state.configured ? 'Understanding the video story, actions and product use…' : 'Building demo creative directions…';
     el.progressBar.style.width = '70%';
     state.analysis = await postJson('/api/analyze', { frames: state.frames, styleRefs: state.styleRefs });
     el.progressBar.style.width = '100%';
@@ -289,8 +302,12 @@ function renderAnalysis() {
   const a = state.analysis;
   const claims = (a.observedClaims || []).join(' · ') || 'No claims detected—keep copy product-led.';
   const cleanup = (a.sourceOverlaysToRemove || []).join(' · ') || 'All source captions, subtitles and social-video UI.';
+  const actions = (a.observedActions || []).map(action => action.action).filter(Boolean).join(' · ')
+    || 'No distinct product-use action detected.';
   el.dnaGrid.innerHTML = `
     <article class="dna-card"><span>BRAND + PRODUCT</span><h3>${escapeHtml(a.brand)} · ${escapeHtml(a.product)}</h3><p>${escapeHtml(a.packaging)}</p></article>
+    <article class="dna-card"><span>VIDEO STORY</span><h3>Context understood</h3><p>${escapeHtml(a.videoSummary || 'Product reveal, demonstration and result are analyzed chronologically.')}</p></article>
+    <article class="dna-card"><span>OBSERVED ACTIONS</span><h3>Application-led concepts</h3><p>${escapeHtml(actions)}</p></article>
     <article class="dna-card"><span>TALENT CONTINUITY</span><h3>Keep the same model</h3><p>${escapeHtml(a.model)}</p></article>
     <article class="dna-card"><span>CLAIM GUARDRAILS</span><h3>Observed only</h3><p>${escapeHtml(claims)}</p></article>
     <article class="dna-card"><span>SOURCE CLEANUP</span><h3>Captions removed</h3><p>${escapeHtml(cleanup)}</p></article>
@@ -303,7 +320,15 @@ const placements = [
   { copy: 'copy-right', align: 'right', x: .52, y: .055, width: .48, height: .32, cta: 'right', badge: 'badge-left' },
   { copy: 'copy-left', align: 'left', x: .06, y: .06, width: .50, height: .32, cta: 'right', badge: 'badge-right' },
   { copy: 'copy-right', align: 'right', x: .52, y: .06, width: .48, height: .32, cta: '', badge: 'badge-left' },
-  { copy: 'copy-center', align: 'center', x: .08, y: .048, width: .84, height: .30, cta: 'center', badge: 'badge-right' }
+  { copy: 'copy-left', align: 'left', x: .06, y: .055, width: .46, height: .30, cta: 'right', badge: 'badge-right' }
+];
+
+const motionPresets = [
+  { id: 'held-product', label: 'Held product micro-jiggle' },
+  { id: 'application', label: 'Head tilt + application' },
+  { id: 'texture', label: 'Boba texture pulse' },
+  { id: 'ingredients', label: 'Floating ingredients' },
+  { id: 'portrait', label: 'Portrait tilt + copy shine' }
 ];
 
 // Joyun brandbook typography: Bricolage Grotesque for headlines, Montserrat
@@ -311,9 +336,9 @@ const placements = [
 const typeTreatments = [
   { className: 'type-joyun-hero', family: 'Bricolage Grotesque', weight: 700, leadSize: 44, focusSize: 104, uppercase: false },
   { className: 'type-joyun-soft', family: 'Bricolage Grotesque', weight: 700, leadSize: 42, focusSize: 108, uppercase: false },
-  { className: 'type-joyun-caps', family: 'Bricolage Grotesque', weight: 700, leadSize: 40, focusSize: 98, uppercase: true },
-  { className: 'type-joyun-wide', family: 'Bricolage Grotesque', weight: 700, leadSize: 38, focusSize: 94, uppercase: true },
-  { className: 'type-joyun-poster', family: 'Bricolage Grotesque', weight: 700, leadSize: 40, focusSize: 100, uppercase: true }
+  { className: 'type-joyun-hero', family: 'Bricolage Grotesque', weight: 700, leadSize: 42, focusSize: 100, uppercase: false },
+  { className: 'type-joyun-soft', family: 'Bricolage Grotesque', weight: 700, leadSize: 40, focusSize: 98, uppercase: false },
+  { className: 'type-joyun-hero', family: 'Bricolage Grotesque', weight: 700, leadSize: 42, focusSize: 102, uppercase: false }
 ];
 
 function getBrandGradient(index = 0) {
@@ -422,7 +447,8 @@ function createCreativeCard(concept, index) {
   const textColors = getProductTextColors(index);
   const brandGradient = getBrandGradient(index);
   const position = placements[index % placements.length];
-  article.className = `creative-card ${treatment.className}`;
+  const motion = motionPresets[index % motionPresets.length];
+  article.className = `creative-card ${treatment.className} motion-${motion.id}`;
   article.style.setProperty('--product-primary', textColors.primary);
   article.style.setProperty('--product-accent', textColors.accent);
   article.style.setProperty('--product-outline', textColors.outline);
@@ -434,7 +460,11 @@ function createCreativeCard(concept, index) {
   article.style.setProperty('--copy-height', `${position.height * 100}%`);
   article.dataset.index = index;
   const placeholder = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${brandGradient.from}"/><stop offset="1" stop-color="${brandGradient.to}"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#g)"/><circle cx="760" cy="400" r="230" fill="#fff" opacity=".17"/><rect x="110" y="650" width="800" height="140" rx="70" fill="#fff" opacity=".13"/></svg>`)}`;
-  state.generated[index] = { image: '', concept: { ...concept }, ready: false };
+  state.generated[index] = {
+    image: '', concept: { ...concept }, ready: false,
+    outputMode: 'gif', aspectRatio: '1:1',
+    gifBlobs: {}, gifUrls: {}, motion: motion.id, motionPlan: null
+  };
   const priceDisplay = formatPrice(concept.price);
   article.innerHTML = `
     <div class="creative-preview loading">
@@ -444,18 +474,49 @@ function createCreativeCard(concept, index) {
       <div class="cta-pill ${position.cta}">${priceDisplay ? `<span>${escapeHtml(priceDisplay)}</span>` : ''}<b>${escapeHtml(concept.cta || 'SHOP NOW')}</b></div>
     </div>
     <div class="creative-body">
-      <header><strong>${escapeHtml(concept.name)}</strong><div class="card-actions"><button type="button" class="ai-edit-button" data-action="edit" title="Edit with AI"><span>✦</span> Edit with AI</button><button type="button" data-action="retry" title="Regenerate">↻</button><button type="button" data-action="download" title="Download PNG" disabled>↓</button></div></header>
+      <header>
+        <strong>${escapeHtml(concept.name)}<small data-motion-label>${escapeHtml(motion.label)}</small></strong>
+        <div class="card-actions">
+          <div class="output-toggle" role="group" aria-label="Output type">
+            <button type="button" data-output-mode="image">Image</button>
+            <button type="button" data-output-mode="gif" class="active">GIF</button>
+          </div>
+          <button type="button" class="ai-edit-button" data-action="edit" title="Edit with AI"><span>✦</span> Edit with AI</button>
+          <button type="button" data-action="retry" title="Regenerate">↻</button>
+          <div class="download-control">
+            <select data-aspect-ratio aria-label="Download aspect ratio" title="Download aspect ratio">
+              <option value="1:1">1:1</option>
+              <option value="9:16">9:16</option>
+              <option value="16:9">16:9</option>
+            </select>
+            <button type="button" data-action="download" title="Download GIF" disabled>↓</button>
+          </div>
+        </div>
+      </header>
       <input aria-label="Headline" value="${escapeHtml(concept.headline)}" maxlength="48">
     </div>`;
   const input = article.querySelector('input');
   input.addEventListener('input', () => {
-    state.generated[index].concept.headline = input.value;
-    article.querySelector('.creative-copy h3').innerHTML = headlineMarkup(state.generated[index].concept);
+    const item = state.generated[index];
+    item.concept.headline = input.value;
+    clearGifCache(item);
+    article.querySelector('.creative-copy h3').innerHTML = headlineMarkup(item.concept);
     fitCreativeCopy(article);
+    if (item.ready && item.outputMode === 'gif') {
+      const preview = article.querySelector('.creative-preview');
+      preview.classList.remove('animated-ready');
+      preview.querySelector('img').src = item.image;
+      clearTimeout(item.copyEncodeTimer);
+      item.copyEncodeTimer = setTimeout(() => setOutputMode(index, 'gif'), 450);
+    }
   });
   article.querySelector('[data-action="edit"]').addEventListener('click', () => selectEditTarget(index));
   article.querySelector('[data-action="retry"]').addEventListener('click', () => generateOne(index, article, true));
   article.querySelector('[data-action="download"]').addEventListener('click', () => downloadCreative(index));
+  article.querySelectorAll('[data-output-mode]').forEach(button => button.addEventListener('click', () => setOutputMode(index, button.dataset.outputMode)));
+  article.querySelector('[data-aspect-ratio]').addEventListener('change', event => {
+    state.generated[index].aspectRatio = event.target.value;
+  });
   scheduleCreativeCopyFit(article);
   return article;
 }
@@ -523,7 +584,7 @@ async function applyCopilotEdit() {
   const card = $(`.creative-card[data-index="${index}"]`);
   const preview = card.querySelector('.creative-preview');
   addCopilotMessage('user', `<b>@${escapeHtml(item.concept.name)}</b> ${escapeHtml(instruction)}${state.editAttachments.length ? `<small>${state.editAttachments.length} reference${state.editAttachments.length > 1 ? 's' : ''} attached</small>` : ''}`);
-  const pending = addCopilotMessage('assistant', `<span class="typing">Thinking with Groq<i></i><i></i><i></i></span>`);
+  const pending = addCopilotMessage('assistant', `<span class="typing">Thinking with Gemini<i></i><i></i><i></i></span>`);
   try {
     const chat = await postJson('/api/chat', {
       instruction, history: state.editMessages, referenceCount: state.editAttachments.length,
@@ -543,11 +604,21 @@ async function applyCopilotEdit() {
       references: state.editAttachments.map(file => file.dataUrl), concept: item.concept, analysis: state.analysis
     });
     item.image = result.image;
+    item.motionPlan = result.motionPlan || item.motionPlan;
+    const motionLabel = card.querySelector('[data-motion-label]');
+    if (motionLabel && item.motionPlan?.label) motionLabel.textContent = item.motionPlan.label;
+    clearGifCache(item);
     card.querySelector('.creative-preview img').src = result.image;
+    preview.classList.remove('animated-ready');
     pending.querySelector('p').innerHTML = `Done — I updated <b>${escapeHtml(item.concept.name)}</b>. The product-matched typography remains editable and unchanged.`;
     try {
-      const composed = await composeCreative(index);
-      await postJson('/api/save-creative', { image: composed, index: index + 1, slug: `${state.analysis?.brand || 'brand'}-${item.concept.id || index + 1}` });
+      if (item.outputMode === 'image') {
+        await prepareCreativeImage(index, true, '1:1');
+      } else {
+        preview.classList.add('encoding');
+        card.querySelector('.creative-preview img').src = await prepareCreativeGif(index, true, '1:1');
+        preview.classList.add('animated-ready');
+      }
     } catch (saveError) { console.error('Could not save edited creative', saveError); }
     el.copilotPrompt.value = '';
     state.editAttachments = [];
@@ -557,20 +628,21 @@ async function applyCopilotEdit() {
     toast(error.message);
   } finally {
     state.editBusy = false;
-    preview.classList.remove('editing');
+    preview.classList.remove('editing', 'encoding');
     refreshCopilot();
   }
 }
 
 async function runGeneration() {
   if (!state.configured) {
-    toast('OpenAI is required for element recomposition.');
+    toast('Gemini is required for element recomposition.');
     switchStep(1);
     return;
   }
   switchStep(3);
   const concepts = (state.analysis?.concepts || demoAnalysis.concepts).slice(0, 5);
   while (concepts.length < 5) concepts.push({ ...demoAnalysis.concepts[concepts.length] });
+  clearAllGifCaches();
   state.generated = [];
   state.editTarget = null;
   state.editAttachments = [];
@@ -600,8 +672,9 @@ async function generateAll() {
 
 async function generateOne(index, card, manual) {
   const preview = card.querySelector('.creative-preview');
+  clearGifCache(state.generated[index]);
   preview.classList.add('loading');
-  preview.classList.remove('failed');
+  preview.classList.remove('failed', 'animated-ready');
   try {
     // Send ALL frames so the model has the best chance of finding the product
     const selectedFrames = state.frames.filter(Boolean);
@@ -612,20 +685,19 @@ async function generateOne(index, card, manual) {
       analysis: state.analysis
     });
     state.generated[index].image = result.image;
+    state.generated[index].motionPlan = result.motionPlan || null;
     state.generated[index].ready = true;
+    const motionLabel = card.querySelector('[data-motion-label]');
+    if (motionLabel && result.motionPlan?.label) motionLabel.textContent = result.motionPlan.label;
     card.querySelector('.creative-preview img').src = result.image;
-    card.querySelector('[data-action="download"]').disabled = false;
-    try {
-      const composed = await composeCreative(index);
-      const saved = await postJson('/api/save-creative', {
-        image: composed,
-        index: index + 1,
-        slug: `${state.analysis?.brand || 'brand'}-${state.generated[index].concept.id || index + 1}`
-      });
-      state.generated[index].savedFile = saved.filename;
-    } catch (saveError) {
-      console.error('Could not save composed creative', saveError);
+    if (state.generated[index].outputMode === 'image') {
+      await prepareCreativeImage(index, true, '1:1');
+    } else {
+      preview.classList.add('encoding');
+      card.querySelector('.creative-preview img').src = await prepareCreativeGif(index, true, '1:1');
+      preview.classList.add('animated-ready');
     }
+    card.querySelector('[data-action="download"]').disabled = false;
   } catch (error) {
     console.error(error);
     preview.classList.add('failed');
@@ -633,7 +705,7 @@ async function generateOne(index, card, manual) {
     card.querySelector('[data-action="download"]').disabled = true;
     toast(`Creative ${index + 1}: ${error.message}`);
   } finally {
-    preview.classList.remove('loading');
+    preview.classList.remove('loading', 'encoding');
   }
 }
 
@@ -667,6 +739,16 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight, align = 'left') {
   return lines.slice(0, 4).length * lineHeight;
 }
 
+async function ensureBrandFonts() {
+  if (!document.fonts) return;
+  await Promise.all([
+    document.fonts.load('700 100px "Bricolage Grotesque"'),
+    document.fonts.load('500 24px Montserrat'),
+    document.fonts.load('400 24px Montserrat')
+  ]).catch(() => {});
+  await document.fonts.ready.catch(() => {});
+}
+
 async function composeCreative(index) {
   const item = state.generated[index];
   if (!item?.ready || !item.image) {
@@ -676,7 +758,7 @@ async function composeCreative(index) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1080;
   const ctx = canvas.getContext('2d');
-  await document.fonts?.ready?.catch?.(() => {});
+  await ensureBrandFonts();
   const brandGradient = getBrandGradient(index);
 
   // Base background gradient
@@ -766,7 +848,7 @@ async function composeCreative(index) {
   // CTA Pill at bottom edge
   const priceDisplay = formatPrice(concept.price);
   const cta = concept.cta || 'SHOP NOW';
-  ctx.font = '600 24px Montserrat, Arial, sans-serif';
+  ctx.font = '400 24px Montserrat, Arial, sans-serif';
   const ctaWidth = ctx.measureText(cta).width + 60;
   const priceWidth = priceDisplay ? ctx.measureText(priceDisplay).width + 50 : 0;
   const total = ctaWidth + priceWidth;
@@ -794,22 +876,347 @@ async function composeCreative(index) {
   return canvas.toDataURL('image/png');
 }
 
-async function downloadCreative(index) {
+function clearGifCache(item) {
+  if (!item) return;
+  Object.values(item.gifUrls || {}).forEach(url => URL.revokeObjectURL(url));
+  if (item.gifUrl) URL.revokeObjectURL(item.gifUrl);
+  item.gifBlobs = {};
+  item.gifUrls = {};
+  item.gifBlob = null;
+  item.gifUrl = '';
+}
+
+function clearAllGifCaches() {
+  state.generated.forEach(clearGifCache);
+}
+
+function getAspectDimensions(ratio, squareSize = 720) {
+  if (ratio === '9:16') return { width: Math.round(squareSize * 9 / 16), height: squareSize };
+  if (ratio === '16:9') return { width: squareSize, height: Math.round(squareSize * 9 / 16) };
+  return { width: squareSize, height: squareSize };
+}
+
+async function composeAspectCreative(index, ratio = '1:1') {
+  const square = await loadImage(await composeCreative(index));
+  const { width, height } = getAspectDimensions(ratio, 1920);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const brandGradient = getBrandGradient(index);
+  const gradient = ctx.createLinearGradient(0, 0, width, height);
+  gradient.addColorStop(0, brandGradient.from);
+  gradient.addColorStop(1, brandGradient.to);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+  const stageSize = Math.min(width, height);
+  ctx.drawImage(square, (width - stageSize) / 2, (height - stageSize) / 2, stageSize, stageSize);
+  return canvas.toDataURL('image/png');
+}
+
+async function encodeCreativeGif(index, ratio = '1:1') {
+  const item = state.generated[index];
+  if (!item?.ready || !item.image) throw new Error('Generate this animated creative before exporting.');
+  await ensureBrandFonts();
+  const sourceSize = 1080;
+  const size = 720;
+  const frameCount = 18;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const exportSize = ratio === '1:1' ? 720 : 960;
+  const { width: outputWidth, height: outputHeight } = getAspectDimensions(ratio, exportSize);
+  const outputCanvas = document.createElement('canvas');
+  outputCanvas.width = outputWidth;
+  outputCanvas.height = outputHeight;
+  const outputCtx = outputCanvas.getContext('2d', { willReadFrequently: true });
+
+  // Keep the AI visual and the branded typography on separate layers so each
+  // motion preset can move the product/model without dragging the copy over it.
+  const baseCanvas = document.createElement('canvas');
+  baseCanvas.width = baseCanvas.height = sourceSize;
+  const baseCtx = baseCanvas.getContext('2d', { willReadFrequently: true });
+  const brandGradient = getBrandGradient(index);
+  const baseGradient = baseCtx.createLinearGradient(0, 0, sourceSize, sourceSize);
+  baseGradient.addColorStop(0, brandGradient.from);
+  baseGradient.addColorStop(1, brandGradient.to);
+  baseCtx.fillStyle = baseGradient;
+  baseCtx.fillRect(0, 0, sourceSize, sourceSize);
+  drawCover(baseCtx, await loadImage(item.image), sourceSize, sourceSize);
+
+  const composedCanvas = document.createElement('canvas');
+  composedCanvas.width = composedCanvas.height = sourceSize;
+  const composedCtx = composedCanvas.getContext('2d', { willReadFrequently: true });
+  composedCtx.drawImage(await loadImage(await composeCreative(index)), 0, 0, sourceSize, sourceSize);
+
+  const basePixels = baseCtx.getImageData(0, 0, sourceSize, sourceSize);
+  const composedPixels = composedCtx.getImageData(0, 0, sourceSize, sourceSize);
+  const overlayPixels = new ImageData(sourceSize, sourceSize);
+  for (let p = 0; p < composedPixels.data.length; p += 4) {
+    const difference = Math.max(
+      Math.abs(composedPixels.data[p] - basePixels.data[p]),
+      Math.abs(composedPixels.data[p + 1] - basePixels.data[p + 1]),
+      Math.abs(composedPixels.data[p + 2] - basePixels.data[p + 2])
+    );
+    if (difference > 5) {
+      overlayPixels.data[p] = composedPixels.data[p];
+      overlayPixels.data[p + 1] = composedPixels.data[p + 1];
+      overlayPixels.data[p + 2] = composedPixels.data[p + 2];
+      overlayPixels.data[p + 3] = Math.min(255, difference * 7);
+    }
+  }
+  const overlayCanvas = document.createElement('canvas');
+  overlayCanvas.width = overlayCanvas.height = sourceSize;
+  overlayCanvas.getContext('2d').putImageData(overlayPixels, 0, 0);
+
+  const shineCanvas = document.createElement('canvas');
+  shineCanvas.width = shineCanvas.height = size;
+  const shineCtx = shineCanvas.getContext('2d');
+  const regionCanvas = document.createElement('canvas');
+  regionCanvas.width = regionCanvas.height = size;
+  const regionCtx = regionCanvas.getContext('2d');
+  const fallbackRegions = [
+    [{ role: 'product group', motion: 'jiggle', x: .08, y: .50, width: .44, height: .44, intensity: .55 }],
+    [{ role: 'head', motion: 'tilt', x: .05, y: .08, width: .52, height: .58, intensity: .45 }, { role: 'application hand', motion: 'jiggle', x: .16, y: .22, width: .58, height: .42, intensity: .55 }],
+    [{ role: 'texture', motion: 'pulse', x: .48, y: .28, width: .46, height: .54, intensity: .55 }],
+    [{ role: 'floating product', motion: 'float', x: .55, y: .42, width: .38, height: .42, intensity: .5 }, { role: 'ingredients', motion: 'drift', x: .48, y: .20, width: .48, height: .66, intensity: .4 }],
+    [{ role: 'head', motion: 'tilt', x: .48, y: .10, width: .46, height: .58, intensity: .4 }]
+  ];
+  const motionPlan = item.motionPlan?.regions?.length
+    ? item.motionPlan
+    : { scene: item.motion || 'element-motion', regions: fallbackRegions[index % fallbackRegions.length] };
+
+  const drawMotionRegion = (region, progress, regionIndex) => {
+    const x = Math.max(0, Math.min(1, Number(region.x) || 0)) * size;
+    const y = Math.max(0, Math.min(1, Number(region.y) || 0)) * size;
+    const width = Math.max(.08, Math.min(.7, Number(region.width) || .2)) * size;
+    const height = Math.max(.08, Math.min(.7, Number(region.height) || .2)) * size;
+    const centerX = x + width / 2;
+    const centerY = y + height / 2;
+    const intensity = Math.max(.2, Math.min(.8, Number(region.intensity) || .45));
+    const loop = progress * Math.PI * 2;
+    const phase = regionIndex * 1.7 + index * .53;
+    let translateX = 0;
+    let translateY = 0;
+    let rotation = 0;
+    let scale = 1;
+
+    if (region.motion === 'tilt') {
+      rotation = Math.sin(loop + phase) * .025 * intensity;
+      translateY = Math.cos(loop + phase) * 1.4 * intensity;
+    } else if (region.motion === 'jiggle') {
+      translateX = Math.sin(loop * 2 + phase) * 5 * intensity;
+      translateY = Math.cos(loop * 3 + phase) * 2.5 * intensity;
+      rotation = Math.sin(loop * 2 + phase) * .014 * intensity;
+    } else if (region.motion === 'pulse') {
+      const pulse = Math.pow(Math.max(0, Math.sin(loop * 2 + phase)), 3);
+      scale = 1 + pulse * .035 * intensity;
+    } else if (region.motion === 'drift') {
+      translateX = Math.sin(loop + phase) * 5 * intensity;
+      translateY = Math.cos(loop * .8 + phase) * 5 * intensity;
+    } else {
+      translateY = Math.sin(loop + phase) * 7 * intensity;
+      rotation = Math.sin(loop + phase) * .006 * intensity;
+    }
+
+    regionCtx.setTransform(1, 0, 0, 1, 0, 0);
+    regionCtx.globalCompositeOperation = 'source-over';
+    regionCtx.clearRect(0, 0, size, size);
+    regionCtx.save();
+    regionCtx.translate(centerX + translateX, centerY + translateY);
+    regionCtx.rotate(rotation);
+    regionCtx.scale(scale, scale);
+    regionCtx.translate(-centerX, -centerY);
+    regionCtx.drawImage(baseCanvas, 0, 0, size, size);
+    regionCtx.restore();
+
+    // Feather the animated cutout into the still base. This keeps the canvas
+    // anchored while only the detected head/hand/product/ingredient region moves.
+    regionCtx.globalCompositeOperation = 'destination-in';
+    regionCtx.save();
+    regionCtx.translate(centerX, centerY);
+    regionCtx.scale(width / 2, height / 2);
+    const mask = regionCtx.createRadialGradient(0, 0, .68, 0, 0, 1);
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(.78, 'rgba(0,0,0,.96)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    regionCtx.fillStyle = mask;
+    regionCtx.fillRect(-1, -1, 2, 2);
+    regionCtx.restore();
+    regionCtx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(regionCanvas, 0, 0);
+  };
+
+  const drawSparkle = (x, y, radius, alpha) => {
+    if (alpha <= 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(x, y - radius);
+    ctx.quadraticCurveTo(x + radius * .16, y - radius * .16, x + radius, y);
+    ctx.quadraticCurveTo(x + radius * .16, y + radius * .16, x, y + radius);
+    ctx.quadraticCurveTo(x - radius * .16, y + radius * .16, x - radius, y);
+    ctx.quadraticCurveTo(x - radius * .16, y - radius * .16, x, y - radius);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const renderFrame = progress => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    const loop = progress * Math.PI * 2;
+    ctx.drawImage(baseCanvas, 0, 0, size, size);
+    motionPlan.regions.slice(0, 3).forEach((region, regionIndex) => drawMotionRegion(region, progress, regionIndex));
+    ctx.drawImage(overlayCanvas, 0, 0, size, size);
+
+    if (index === 4 || /shine|sparkle/i.test(motionPlan.scene || '')) {
+      // A moving highlight is clipped to the copy layer; all photographic
+      // content remains anchored while only the headline catches the light.
+      shineCtx.clearRect(0, 0, size, size);
+      shineCtx.drawImage(overlayCanvas, 0, 0, size, size);
+      shineCtx.globalCompositeOperation = 'source-atop';
+      const shineX = -240 + progress * (size + 480);
+      const shine = shineCtx.createLinearGradient(shineX - 90, 0, shineX + 90, size);
+      shine.addColorStop(0, 'rgba(255,255,255,0)');
+      shine.addColorStop(.48, 'rgba(255,255,255,0)');
+      shine.addColorStop(.5, 'rgba(255,255,255,.95)');
+      shine.addColorStop(.52, 'rgba(255,244,186,.9)');
+      shine.addColorStop(1, 'rgba(255,255,255,0)');
+      shineCtx.fillStyle = shine;
+      shineCtx.fillRect(0, 0, size, size);
+      shineCtx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(shineCanvas, 0, 0);
+    }
+
+    const blink = Math.pow(Math.max(0, Math.sin(loop * 2)), 5);
+    drawSparkle(632, 116, 13, .72 * blink);
+    drawSparkle(92, 574, 9, .58 * Math.pow(Math.max(0, Math.sin(loop * 2 + 2.1)), 5));
+    if (ratio === '1:1') return ctx.getImageData(0, 0, size, size).data;
+    const exportGradient = getBrandGradient(index);
+    const background = outputCtx.createLinearGradient(0, 0, outputWidth, outputHeight);
+    background.addColorStop(0, exportGradient.from);
+    background.addColorStop(1, exportGradient.to);
+    outputCtx.fillStyle = background;
+    outputCtx.fillRect(0, 0, outputWidth, outputHeight);
+    const stageSize = Math.min(outputWidth, outputHeight);
+    outputCtx.drawImage(canvas, (outputWidth - stageSize) / 2, (outputHeight - stageSize) / 2, stageSize, stageSize);
+    return outputCtx.getImageData(0, 0, outputWidth, outputHeight).data;
+  };
+
+  const palette = quantize(renderFrame(.5), 256, { format: 'rgb565' });
+  const gif = GIFEncoder();
+  for (let frame = 0; frame < frameCount; frame++) {
+    const indexed = applyPalette(renderFrame(frame / frameCount), palette, 'rgb565');
+    gif.writeFrame(indexed, outputWidth, outputHeight, {
+      palette: frame === 0 ? palette : undefined,
+      delay: 120,
+      repeat: 0
+    });
+  }
+  gif.finish();
+  return new Blob([gif.bytes()], { type: 'image/gif' });
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function prepareCreativeGif(index, save = false, ratio = '1:1') {
+  const item = state.generated[index];
+  item.gifBlobs ||= {};
+  item.gifUrls ||= {};
+  if (!item.gifBlobs[ratio]) {
+    item.gifBlobs[ratio] = await encodeCreativeGif(index, ratio);
+    item.gifUrls[ratio] = URL.createObjectURL(item.gifBlobs[ratio]);
+  }
+  if (save) {
+    const saved = await postJson('/api/save-animation', {
+      image: await blobToDataUrl(item.gifBlobs[ratio]),
+      index: index + 1,
+      slug: `${state.analysis?.brand || 'brand'}-${item.concept.id || index + 1}-${ratio.replace(':', 'x')}`
+    });
+    item.savedFile = saved.filename;
+  }
+  return item.gifUrls[ratio];
+}
+
+async function prepareCreativeImage(index, save = false, ratio = '1:1') {
+  const item = state.generated[index];
+  const image = await composeAspectCreative(index, ratio);
+  if (save) {
+    const saved = await postJson('/api/save-creative', {
+      image,
+      index: index + 1,
+      slug: `${state.analysis?.brand || 'brand'}-${item.concept.id || index + 1}-${ratio.replace(':', 'x')}`
+    });
+    item.savedImageFile = saved.filename;
+  }
+  return image;
+}
+
+async function setOutputMode(index, mode) {
+  const item = state.generated[index];
+  const card = $(`.creative-card[data-index="${index}"]`);
+  if (!item || !card || !['image', 'gif'].includes(mode)) return;
+  item.outputMode = mode;
+  card.querySelectorAll('[data-output-mode]').forEach(button => button.classList.toggle('active', button.dataset.outputMode === mode));
+  const downloadButton = card.querySelector('[data-action="download"]');
+  downloadButton.title = mode === 'gif' ? 'Download GIF' : 'Download PNG image';
+  if (!item.ready) return;
+  const preview = card.querySelector('.creative-preview');
+  const image = preview.querySelector('img');
+  if (mode === 'image') {
+    preview.classList.remove('animated-ready', 'encoding');
+    image.src = item.image;
+    return;
+  }
   try {
-    const item = state.generated[index];
-    const link = document.createElement('a');
-    link.download = `${(state.analysis?.brand || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${item.concept.id || index + 1}.png`;
-    link.href = await composeCreative(index);
-    link.click();
-    toast('Exported 1080 × 1080 PNG');
+    preview.classList.add('encoding');
+    image.src = await prepareCreativeGif(index, false, '1:1');
+    preview.classList.add('animated-ready');
   } catch (error) {
     toast(error.message);
+  } finally {
+    preview.classList.remove('encoding');
+  }
+}
+
+async function downloadCreative(index) {
+  const card = $(`.creative-card[data-index="${index}"]`);
+  const preview = card?.querySelector('.creative-preview');
+  try {
+    const item = state.generated[index];
+    preview?.classList.add('loading', 'encoding');
+    const ratio = item.aspectRatio || '1:1';
+    const mode = item.outputMode || 'gif';
+    const exportSize = mode === 'image' ? 1920 : ratio === '1:1' ? 720 : 960;
+    const dimensions = getAspectDimensions(ratio, exportSize);
+    const link = document.createElement('a');
+    const baseName = `${(state.analysis?.brand || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${item.concept.id || index + 1}-${ratio.replace(':', 'x')}`;
+    link.download = `${baseName}.${mode === 'gif' ? 'gif' : 'png'}`;
+    link.href = mode === 'gif'
+      ? await prepareCreativeGif(index, false, ratio)
+      : await prepareCreativeImage(index, false, ratio);
+    link.click();
+    toast(`Exported ${dimensions.width} × ${dimensions.height} ${mode === 'gif' ? 'GIF' : 'PNG'}`);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    preview?.classList.remove('loading', 'encoding');
   }
 }
 
 function resetProject() {
   clearVideo();
   state.analysis = null;
+  clearAllGifCaches();
   state.generated = [];
   state.editTarget = null;
   state.editAttachments = [];
@@ -844,7 +1251,7 @@ $('#copilotCollapse').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-expanded', String(!collapsed));
 });
 $('#copySetup').addEventListener('click', async () => {
-  const command = '$env:OPENAI_API_KEY = "your-new-key"; npm start';
+  const command = '$env:GEMINI_API_KEY = "your-new-key"; npm start';
   await navigator.clipboard.writeText(command).catch(() => { });
   toast('Setup command copied');
 });
